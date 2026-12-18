@@ -1,0 +1,147 @@
+-- Testes das migrations do PMO (rodam no Postgres local, sobre stub_comercial.sql).
+-- Cada bloco confere uma regra e para tudo com erro se ela falhar.
+\set ON_ERROR_STOP 1
+
+-- Carga
+do $$ begin
+  assert (select count(*) from pmo.projetos) = 12, 'projetos';
+  assert (select count(*) from pmo.areas) = 7, 'áreas';
+  assert (select count(*) from pmo.pessoas where papel is not null) = 5, 'pessoas com login';
+  assert (select count(*) from pmo.pessoas where profile_id is not null) = 3, 'perfis ligados (Phi, Rafa, Ana)';
+  assert (select responsavel_id from pmo.areas where nome = 'Comercial') = (select id from pmo.pessoas where apelido = 'Rafa'), 'Comercial com a Rafa';
+  assert (select responsavel_id from pmo.areas where nome = 'Logística') = (select id from pmo.pessoas where apelido = 'Rafa'), 'Logística com a Rafa';
+  assert not exists (select 1 from pmo.pessoas where nome ilike '%bruno%'), 'Bruno fora';
+  assert (select data from pmo.v_marcos where nome = 'Paraty by UTMB 2027') = '2027-09-23', 'data do evento vem do comercial';
+  assert (select data from pmo.v_marcos where nome = 'Contratos de 2027 assinados') = '2027-04-30', 'meta da edição';
+  assert (select count(*) from pmo.acoes where status = 'backlog') = (select count(*) from pmo.acoes) - 1, 'tudo no backlog menos o logo';
+  assert (select count(*) from pmo.template_itens) > 40, 'templates';
+end $$;
+
+-- Ação nova nasce no Backlog com P3
+do $$
+declare v pmo.acoes;
+begin
+  insert into pmo.acoes (projeto_id, titulo) values ((select id from pmo.projetos where codigo = 'pty'), 'Teste') returning * into v;
+  assert v.status = 'backlog' and v.prioridade = 3, 'padrão backlog e P3';
+  update pmo.acoes set travada = true, motivo_travamento = 'x' where id = v.id returning * into v;
+  assert v.travada_em is not null, 'travada_em';
+  update pmo.acoes set status = 'concluido' where id = v.id returning * into v;
+  assert v.concluida_em is not null and not v.travada, 'concluir destrava';
+  assert exists (select 1 from public.activity_log where entidade = 'pmo.acoes' and entidade_id = v.id), 'histórico';
+  delete from pmo.acoes where id = v.id;
+end $$;
+
+-- Template: Jujuy (ida 30/03) cria 10 ações com prazos contados da âncora
+do $$
+declare n int;
+begin
+  n := pmo.aplicar_template((select id from pmo.projetos where codigo = 'juj'));
+  assert n = 10, format('template criou %s', n);
+  assert (select prazo from pmo.acoes a join pmo.projetos p on p.id = a.projeto_id where p.codigo = 'juj' and a.titulo = 'Decidir quem vai e o orçamento') = '2027-01-29', 'prazo -60';
+  assert pmo.aplicar_template((select id from pmo.projetos where codigo = 'juj')) = 0, 'não repete';
+  assert exists (select 1 from pmo.dependencias d join pmo.acoes a on a.id = d.acao_id join pmo.projetos p on p.id = a.projeto_id
+                  where p.codigo = 'juj' and a.titulo = 'Comprar passagens'), 'dependência do template';
+  n := pmo.mover_acoes_do_template((select id from pmo.projetos where codigo = 'juj'), '2027-04-06');
+  assert n = 10, 'moveu as 10';
+  assert (select prazo from pmo.acoes a join pmo.projetos p on p.id = a.projeto_id where p.codigo = 'juj' and a.titulo = 'Decidir quem vai e o orçamento') = '2027-02-05', 'moveu 7 dias';
+end $$;
+
+-- Classificação das reuniões
+do $$ begin
+  assert (select destino from pmo.classificar_reuniao((select id from public.meetings where titulo = 'Fasano + UTMB'))) = 'comercial', 'Fasano + UTMB';
+  assert (select destino from pmo.classificar_reuniao((select id from public.meetings where titulo = 'Rafa e Phi'))) = 'pmo', 'Rafa e Phi';
+  assert (select destino from pmo.classificar_reuniao((select id from public.meetings where titulo = 'Reunião comercial UTMB'))) = 'pmo', 'Reunião comercial UTMB vai para o PMO';
+  assert (select duvida from pmo.classificar_reuniao((select id from public.meetings where titulo = 'Reunião comercial UTMB'))), 'com dúvida';
+  assert (select destino from pmo.classificar_reuniao((select id from public.meetings where titulo = 'Alinhamento Coros'))) = 'comercial', 'empresa ligada';
+end $$;
+
+-- Permissões: Ana (financeiro) e um perfil sem pessoa no PMO
+insert into pmo.reunioes (meeting_id, destino, motivo) select id, 'pmo', 'teste' from public.meetings where titulo in ('Rafa e Phi', 'Social Semanal');
+insert into pmo.sugestoes (meeting_id, titulo, projeto_id, area_id, trecho)
+select m.id, 'Enviar a identidade visual para aprovação na França', (select id from pmo.projetos where codigo = 'reb'), (select id from pmo.areas where nome = 'Comunicação'), 'enviar ainda esta semana'
+  from public.meetings m where m.titulo = 'Rafa e Phi';
+insert into pmo.sugestoes (meeting_id, titulo, destino, company_id, trecho)
+select m.id, 'Avançar a negociação com a Coros', 'comercial', '22222222-2222-2222-2222-222222222222', 'relógios para premiação'
+  from public.meetings m where m.titulo = 'Rafa e Phi';
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '26b7014d-b4a2-4dcd-94eb-90cdfc87f421', false); -- Ana
+do $$
+declare n int;
+begin
+  assert pmo.tem_acesso(), 'Ana entra';
+  assert not pmo.e_gestor(), 'Ana não é gestora';
+  select count(*) into n from pmo.acoes;
+  assert n > 0, 'Ana vê as ações';
+  -- edita ação de Financeiro
+  update pmo.acoes set status = 'em_andamento' where titulo = 'Seguro viagem' and projeto_id = (select id from pmo.projetos where codigo = 'cha');
+  get diagnostics n = row_count;
+  assert n = 1, 'Ana edita ação de Financeiro';
+  -- não edita ação de Comunicação de outra pessoa
+  update pmo.acoes set status = 'em_andamento' where titulo = 'Teaser no ar';
+  get diagnostics n = row_count;
+  assert n = 0, 'Ana não edita ação de Comunicação';
+  -- não cria projeto
+  begin
+    insert into pmo.projetos (nome, tipo) values ('x', 'evento');
+    assert false, 'Ana criou projeto';
+  exception when insufficient_privilege then null;
+  end;
+  -- não aprova sugestão de reunião que não organizou
+  begin
+    perform pmo.decidir_sugestao((select id from pmo.sugestoes limit 1), 'aprovar');
+    assert false, 'Ana aprovou';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+select set_config('request.jwt.claim.sub', '2be6e129-8bef-4e16-80c9-06f356374143', false); -- Phi
+do $$
+declare r jsonb; n int;
+begin
+  assert pmo.e_gestor(), 'Phi gestor';
+  r := pmo.entrar();
+  assert (r ->> 'acesso')::boolean, 'Phi entra';
+  r := pmo.decidir_sugestao((select id from pmo.sugestoes where destino = 'pmo' limit 1), 'aprovar', '{"prazo": "2027-01-06"}');
+  assert (select status from pmo.acoes where id = (r ->> 'acao_id')::uuid) = 'backlog', 'sugestão vira ação no backlog';
+  assert (select prioridade from pmo.acoes where id = (r ->> 'acao_id')::uuid) = 3, 'com P3';
+  assert (select status from pmo.sugestoes where id = (select id from pmo.sugestoes where destino = 'pmo' limit 1)) = 'editada', 'editada';
+  r := pmo.decidir_sugestao((select id from pmo.sugestoes where destino = 'comercial' limit 1), 'aprovar');
+  assert exists (select 1 from public.tasks where id = (r ->> 'task_id')::uuid and origem = 'reuniao'), 'vira pendência comercial';
+  select count(*) into n from pmo.minha_semana();
+  assert n >= 0, 'minha semana roda';
+  perform pmo.mudar_destino_reuniao((select id from public.meetings where titulo = 'Social Semanal'), 'comercial');
+  assert (select destino from pmo.regras_destino where titulo_normalizado = 'socialsemanal') = 'comercial', 'aprendeu a regra';
+  perform pmo.mudar_destino_reuniao((select id from public.meetings where titulo = 'Social Semanal'), 'pmo');
+end $$;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000aa', false); -- desconhecido
+do $$ begin
+  assert not pmo.tem_acesso(), 'sem acesso';
+  assert (select count(*) from pmo.acoes) = 0, 'não vê ações';
+  assert not ((pmo.entrar() ->> 'acesso')::boolean), 'entrar recusa';
+end $$;
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
+-- Lembretes (como servidor)
+do $$
+declare n int;
+begin
+  select count(*) into n from pmo.lembretes_pendentes();
+  assert n >= 1, format('lembretes %s', n);  -- ao menos a ação travada
+  assert exists (select 1 from pmo.lembretes_pendentes() where regra = 'acao_travada'), 'travada avisa';
+  perform * from pmo.resumo_dia();
+  perform pmo.resumo_semana();
+  assert pmo.dias_uteis_entre('2027-01-08', '2027-01-11') = 1, 'sexta para segunda = 1 dia útil';
+end $$;
+
+-- Liberar login da Giovana (só Planejamento)
+select set_config('request.jwt.claim.sub', '2be6e129-8bef-4e16-80c9-06f356374143', false);
+set role authenticated;
+select pmo.liberar_login((select id from pmo.pessoas where apelido = 'Giovana'), 'giovana@byutmb.com.br', 'equipe');
+reset role;
+do $$ begin
+  assert (select perfil from public.allowed_emails where email = 'giovana@byutmb.com.br') = 'planejamento', 'Giovana entra só no Planejamento';
+end $$;
+select 'testes ok';
