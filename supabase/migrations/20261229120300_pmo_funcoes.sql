@@ -416,8 +416,9 @@ begin
        and not exists (select 1 from pmo.lembretes_enviados l where l.regra = 'marco_critico' and l.item_id = m.id and l.dia = hoje and l.resultado = 'enviado')
   ),
   mencoes as (
-    select 'mencao'::text, null::uuid, c.id, alvo, 'dm'::text, '{}'::uuid[], 'Você foi mencionado'::text,
-           format('%s comentou em %s · %s: %s', coalesce(au.apelido, 'Alguém'), p.nome, a.titulo, left(c.texto, 400))
+    select 'mencao'::text as regra, null::uuid as acao_id, c.id as item_id, alvo as pessoa_id, 'dm'::text as destino, '{}'::uuid[] as mencionar,
+           'Você foi mencionado'::text as titulo,
+           format('%s comentou em %s · %s: %s', coalesce(au.apelido, 'Alguém'), p.nome, a.titulo, left(c.texto, 400)) as texto, a.id as acao_ref
       from pmo.comentarios c cross join lateral unnest(c.mencoes) alvo
       join pmo.acoes a on a.id = c.acao_id join pmo.projetos p on p.id = a.projeto_id
       left join pmo.pessoas au on au.id = c.pessoa_id
@@ -425,11 +426,12 @@ begin
        and 'mencao' in (select chave from ativas)
        and not exists (select 1 from pmo.lembretes_enviados l where l.regra = 'mencao' and l.item_id = c.id and l.pessoa_id = alvo and l.resultado = 'enviado')
   )
-  select u.regra, u.acao_id, u.item_id, u.pessoa_id, u.destino, u.mencionar, u.titulo, u.texto, '/acoes/' || u.acao_id from uma_por_acao u
+  -- link: caminho dentro do app do PMO (rota por hash)
+  select u.regra, u.acao_id, u.item_id, u.pessoa_id, u.destino, u.mencionar, u.titulo, u.texto, '#/acao/' || u.acao_id from uma_por_acao u
   union all
-  select mc.*, '/linha-do-tempo' from marcos mc
+  select mc.*, '#/linha' from marcos mc
   union all
-  select mn.*, '/quadro' from mencoes mn;
+  select mn.regra, mn.acao_id, mn.item_id, mn.pessoa_id, mn.destino, mn.mencionar, mn.titulo, mn.texto, '#/acao/' || mn.acao_ref from mencoes mn;
 end $$;
 
 -- Resumo do dia: por pessoa, só quando há algo vencendo em 3 dias ou atrasado. Vazio antes da hora da regra.

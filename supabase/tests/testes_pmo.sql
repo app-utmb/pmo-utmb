@@ -130,7 +130,12 @@ declare n int;
 begin
   select count(*) into n from pmo.lembretes_pendentes();
   assert n >= 1, format('lembretes %s', n);  -- ao menos a ação travada
-  assert exists (select 1 from pmo.lembretes_pendentes() where regra = 'acao_travada'), 'travada avisa';
+  assert exists (select 1 from pmo.lembretes_pendentes() where regra = 'acao_travada' and link like '#/acao/%'), 'travada avisa';
+  insert into pmo.comentarios (acao_id, pessoa_id, texto, mencoes)
+  select a.id, (select id from pmo.pessoas where apelido = 'Phi'), '@Rafa olha isso', array[(select id from pmo.pessoas where apelido = 'Rafa')]
+    from pmo.acoes a where a.titulo = 'Logo final aprovado';
+  assert (select link from pmo.lembretes_pendentes() where regra = 'mencao')
+       = '#/acao/' || (select id from pmo.acoes where titulo = 'Logo final aprovado'), 'menção leva à ação';
   perform * from pmo.resumo_dia();
   perform pmo.resumo_semana();
   assert pmo.dias_uteis_entre('2027-01-08', '2027-01-11') = 1, 'sexta para segunda = 1 dia útil';

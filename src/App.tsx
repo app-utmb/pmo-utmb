@@ -4,9 +4,14 @@ import { ProvedorDados, useDados } from './lib/dados'
 import { configurado, entrarComGoogle, sair, supabase } from './lib/supabase'
 import { ir, useRota } from './lib/rota'
 import type { Entrada } from './lib/tipos'
+import { CartaoAcao } from './CartaoAcao'
 import { Painel } from './telas/Painel'
 import { LinhaDoTempo } from './telas/LinhaDoTempo'
 import { Projetos } from './telas/Projetos'
+import { Quadro } from './telas/Quadro'
+import { Lista } from './telas/Lista'
+import { MinhaSemana } from './telas/MinhaSemana'
+import { Templates } from './telas/Templates'
 
 export function App() {
   const [sessao, setSessao] = useState<Session | null | undefined>(undefined)
@@ -80,10 +85,16 @@ function Casca() {
   const todas: Aba[] = [
     { id: 'painel', nome: 'Painel do ano', tela: () => <Painel /> },
     { id: 'linha', nome: 'Linha do tempo', tela: () => <LinhaDoTempo /> },
+    { id: 'quadro', nome: 'Quadro', tela: () => <Quadro /> },
+    { id: 'lista', nome: 'Lista', tela: () => <Lista /> },
     { id: 'projetos', nome: 'Projetos', tela: (p) => <Projetos param={p} /> },
+    { id: 'semana', nome: 'Minha semana', tela: () => <MinhaSemana /> },
+    { id: 'templates', nome: 'Templates', tela: () => <Templates /> },
   ]
   const abas = todas.filter((a) => !a.so || d.eGestor)
-  const atual = abas.find((a) => a.id === aba) ?? abas[0]
+  // #/acao/<id>: link dos avisos no Slack. Abre o cartão por cima do Quadro.
+  const acaoDoLink = aba === 'acao' ? param : null
+  const atual = abas.find((a) => a.id === (acaoDoLink ? 'quadro' : aba)) ?? abas[0]
 
   return (
     <div className="pagina">
@@ -104,7 +115,8 @@ function Casca() {
           ))}
         </nav>
       </div>
-      {!d.carregando && atual.tela(param)}
+      {!d.carregando && atual.tela(acaoDoLink ? '' : param)}
+      {!d.carregando && acaoDoLink && <CartaoAcao id={acaoDoLink} fechar={() => ir('quadro')} />}
       {d.aviso && <div className="aviso" role="status" style={{ background: d.aviso.tipo === 'erro' ? '#B4410C' : '#14181F' }}>{d.aviso.texto}</div>}
     </div>
   )
