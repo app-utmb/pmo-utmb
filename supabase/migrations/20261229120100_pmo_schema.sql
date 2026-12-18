@@ -347,6 +347,23 @@ begin
 end $$;
 create trigger antes_gravar before insert or update on pmo.acoes for each row execute function pmo.acao_antes_gravar();
 
+-- Dependência não pode fechar ciclo (A depende de B que depende de A).
+create function pmo.dependencia_sem_ciclo() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if exists (
+    with recursive cadeia (id) as (
+      select d.depende_de_id from pmo.dependencias d where d.acao_id = new.depende_de_id
+      union
+      select d.depende_de_id from pmo.dependencias d join cadeia c on d.acao_id = c.id
+    )
+    select 1 from cadeia where id = new.acao_id
+  ) or new.depende_de_id = new.acao_id then
+    raise exception 'Essa dependência criaria um ciclo.' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger sem_ciclo before insert or update on pmo.dependencias for each row execute function pmo.dependencia_sem_ciclo();
+
 -- Histórico no mesmo activity_log do comercial, com autor e origem.
 create function pmo.registrar_atividade() returns trigger language plpgsql security definer set search_path = '' as $$
 declare

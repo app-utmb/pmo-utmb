@@ -13,7 +13,7 @@ do $$ begin
 create schema if not exists auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
 $$;
 
 create schema if not exists storage;
@@ -76,7 +76,7 @@ create function app.e_equipe() returns boolean language sql stable security defi
   select app.tem_perfil('admin', 'comercial', 'financeiro', 'producao_expo')
 $$;
 create function app.e_servidor() returns boolean language sql stable as $$
-  select current_user in ('postgres', 'service_role') and nullif(current_setting('request.jwt.claim.sub', true), '') is null
+  select current_user in ('postgres', 'service_role') and auth.uid() is null
 $$;
 create function app.origem_atual() returns public.origem_atividade language sql stable as $$
   select coalesce(nullif(current_setting('app.origem', true), ''), 'app')::public.origem_atividade

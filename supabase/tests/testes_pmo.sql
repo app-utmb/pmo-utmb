@@ -144,4 +144,19 @@ reset role;
 do $$ begin
   assert (select perfil from public.allowed_emails where email = 'giovana@byutmb.com.br') = 'planejamento', 'Giovana entra só no Planejamento';
 end $$;
+-- Dependência não fecha ciclo
+do $$
+declare a uuid; b uuid; falhou boolean := false;
+begin
+  insert into pmo.acoes (projeto_id, titulo) values ((select id from pmo.projetos where codigo = 'pty'), 'Ciclo A') returning id into a;
+  insert into pmo.acoes (projeto_id, titulo) values ((select id from pmo.projetos where codigo = 'pty'), 'Ciclo B') returning id into b;
+  insert into pmo.dependencias values (a, b);
+  begin
+    insert into pmo.dependencias values (b, a);
+  exception when check_violation then falhou := true;
+  end;
+  assert falhou, 'ciclo barrado';
+  delete from pmo.acoes where id in (a, b);
+end $$;
+
 select 'testes ok';
