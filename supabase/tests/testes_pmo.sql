@@ -164,4 +164,33 @@ begin
   delete from pmo.acoes where id in (a, b);
 end $$;
 
+-- Inbox: classificar, ler e gravar sugestões (como servidor)
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+do $$
+declare n int; j jsonb; m uuid;
+begin
+  perform * from pmo.classificar_novas();
+  assert not exists (select 1 from public.meetings mt where not exists (select 1 from pmo.reunioes r where r.meeting_id = mt.id)), 'todas classificadas';
+  j := pmo.reunioes_para_ler(10);
+  assert jsonb_array_length(j) >= 1, 'há reunião do PMO para ler';
+  m := (select meeting_id from pmo.reunioes r join public.meetings mt on mt.id = r.meeting_id where mt.titulo = 'Social Semanal');
+  n := pmo.gravar_sugestoes(m, jsonb_build_array(
+    jsonb_build_object('titulo', 'Postar o teaser', 'destino', 'pmo', 'projeto_id', (select id from pmo.projetos where codigo = 'reb'), 'prazo', '2027-01-20', 'area_id', 'lixo'),
+    jsonb_build_object('titulo', '', 'destino', 'pmo'),
+    jsonb_build_object('titulo', 'Prazo torto', 'prazo', 'amanhã')));
+  assert n = 2, format('duas sugestões válidas, veio %s', n);
+  assert (select processada_em is not null from pmo.reunioes where meeting_id = m), 'marcada como lida';
+  assert (select area_id is null and prazo = '2027-01-20' from pmo.sugestoes where titulo = 'Postar o teaser'), 'id inválido vira nulo';
+  assert (select prazo is null from pmo.sugestoes where titulo = 'Prazo torto'), 'prazo inválido vira nulo';
+end $$;
+select set_config('request.jwt.claim.sub', '84488e6c-caab-4683-8daa-bce35d65dce9', false);
+set role authenticated;
+do $$ begin
+  assert (select count(*) from pmo.v_reunioes) >= 1, 'Rafa vê o inbox';
+  perform pmo.reprocessar_reuniao((select meeting_id from pmo.v_reunioes where titulo = 'Social Semanal'));
+  assert not exists (select 1 from pmo.sugestoes s join public.meetings m on m.id = s.meeting_id where m.titulo = 'Social Semanal' and s.status = 'pendente'), 'reprocessar limpa';
+end $$;
+reset role;
+
 select 'testes ok';

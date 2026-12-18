@@ -497,5 +497,117 @@ begin
   );
 end $$;
 
+-- ---------- inbox: o que a função pmo-inbox usa ----------
+-- 1) Classifica as reuniões novas (desde inbox_desde) e grava o destino. Só o servidor.
+create function pmo.classificar_novas() returns table (meeting_id uuid, destino pmo.destino_reuniao)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  m record;
+  c record;
+begin
+  if not app.e_servidor() then
+    raise exception 'Só o servidor.' using errcode = '42501';
+  end if;
+  for m in
+    select mt.id from public.meetings mt
+     where mt.data >= (select valor::date from pmo.config where chave = 'inbox_desde')
+       and (mt.processada_em is not null or mt.resumo is not null)
+       and not exists (select 1 from pmo.reunioes r where r.meeting_id = mt.id)
+     order by mt.data
+  loop
+    select * into c from pmo.classificar_reuniao(m.id);
+    insert into pmo.reunioes (meeting_id, destino, motivo, duvida) values (m.id, c.destino, c.motivo, c.duvida)
+    on conflict do nothing;
+    meeting_id := m.id;
+    destino := c.destino;
+    return next;
+  end loop;
+end $$;
+
+-- 2) Reuniões do PMO que ainda não viraram sugestões, com o que o comercial já extraiu delas. Só o servidor.
+create function pmo.reunioes_para_ler(p_limite int default 5) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(x order by x ->> 'data'), '[]') from (
+    select jsonb_build_object(
+             'id', m.id, 'titulo', m.titulo, 'data', m.data, 'resumo', m.resumo, 'decisoes', m.decisoes,
+             'tasks_sugeridas', m.tasks_sugeridas, 'notas_doc_id', m.notas_doc_id, 'conexao_id', m.conexao_id,
+             'organizador', coalesce(ps.apelido, op.nome, m.organizador_email::text), 'convidados', m.convidados,
+             'motivo', r.motivo, 'duvida', r.duvida) as x
+      from pmo.reunioes r join public.meetings m on m.id = r.meeting_id
+      left join public.profiles op on op.id = m.organizador_id
+      left join pmo.pessoas ps on ps.profile_id = m.organizador_id
+     where r.destino = 'pmo' and r.processada_em is null and app.e_servidor()
+     order by m.data
+     limit p_limite
+  ) t
+$$;
+
+-- 3) Grava as sugestões que a IA leu da reunião. Ids que não existem viram nulo; prazo inválido também. Só o servidor.
+create function pmo.gravar_sugestoes(p_meeting uuid, p_sugestoes jsonb, p_aviso text default null, p_erro text default null) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  s jsonb;
+  n int := 0;
+  v_prazo date;
+begin
+  if not app.e_servidor() then
+    raise exception 'Só o servidor.' using errcode = '42501';
+  end if;
+  if p_erro is not null then
+    update pmo.reunioes set erro = p_erro where meeting_id = p_meeting;
+    return 0;
+  end if;
+  for s in select * from jsonb_array_elements(coalesce(p_sugestoes, '[]')) loop
+    continue when nullif(trim(s ->> 'titulo'), '') is null;
+    begin
+      v_prazo := nullif(s ->> 'prazo', '')::date;
+    exception when others then
+      v_prazo := null;
+    end;
+    insert into pmo.sugestoes (meeting_id, destino, titulo, descricao, trecho, projeto_id, area_id, responsavel_id, company_id, prazo, prazo_conferir, nota, ordem)
+    values (
+      p_meeting,
+      case when s ->> 'destino' = 'comercial' then 'comercial' else 'pmo' end::pmo.destino_reuniao,
+      left(trim(s ->> 'titulo'), 200), nullif(trim(s ->> 'descricao'), ''), nullif(trim(s ->> 'trecho'), ''),
+      (select id from pmo.projetos where id::text = s ->> 'projeto_id'),
+      (select id from pmo.areas where id::text = s ->> 'area_id'),
+      (select id from pmo.pessoas where id::text = s ->> 'responsavel_id'),
+      (select id from public.companies where id::text = s ->> 'company_id'),
+      v_prazo, coalesce((s ->> 'prazo_conferir')::boolean, false), nullif(trim(s ->> 'nota'), ''), n + 1);
+    n := n + 1;
+  end loop;
+  update pmo.reunioes set processada_em = now(), erro = null, aviso = p_aviso where meeting_id = p_meeting;
+  return n;
+end $$;
+
+-- Ler de novo a reunião: tira as sugestões ainda pendentes e devolve para a fila da IA.
+create function pmo.reprocessar_reuniao(p_meeting uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not (pmo.e_gestor() or pmo.pode_aprovar_reuniao(p_meeting)) then
+    raise exception 'Só quem organizou a reunião, o Phi ou a Rafa pedem nova leitura.' using errcode = '42501';
+  end if;
+  delete from pmo.sugestoes where meeting_id = p_meeting and status = 'pendente';
+  update pmo.reunioes set processada_em = null, erro = null, destino = 'pmo' where meeting_id = p_meeting;
+end $$;
+
+-- Tela do inbox: reunião com título, data e organizador vindos do comercial (quem só usa o PMO não lê meetings).
+create view pmo.v_reunioes as
+select r.meeting_id, m.titulo, m.data, coalesce(ps.apelido, op.nome, m.organizador_email::text) as organizador,
+       ps.id as organizador_pessoa_id, m.resumo, m.notas_url, r.destino, r.motivo, r.duvida, r.aviso, r.processada_em, r.erro,
+       pmo.pode_aprovar_reuniao(m.id) as posso_decidir,
+       (select count(*)::int from pmo.sugestoes s where s.meeting_id = m.id and s.status = 'pendente') as pendentes,
+       (select count(*)::int from pmo.sugestoes s where s.meeting_id = m.id) as total
+  from pmo.reunioes r join public.meetings m on m.id = r.meeting_id
+  left join public.profiles op on op.id = m.organizador_id
+  left join pmo.pessoas ps on ps.profile_id = m.organizador_id
+ where pmo.tem_acesso();
+grant select on pmo.v_reunioes to authenticated, service_role;
+
+create view pmo.v_empresas as
+select c.id, c.nome_fantasia as nome from public.companies c where pmo.tem_acesso();
+grant select on pmo.v_empresas to authenticated, service_role;
+
 revoke execute on all functions in schema pmo from public;
 grant execute on all functions in schema pmo to authenticated, service_role;

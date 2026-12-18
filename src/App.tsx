@@ -12,6 +12,9 @@ import { Quadro } from './telas/Quadro'
 import { Lista } from './telas/Lista'
 import { MinhaSemana } from './telas/MinhaSemana'
 import { Templates } from './telas/Templates'
+import { Inbox, useInboxPendentes } from './telas/Inbox'
+import { AreasPessoas } from './telas/AreasPessoas'
+import { Lembretes } from './telas/Lembretes'
 
 export function App() {
   const [sessao, setSessao] = useState<Session | null | undefined>(undefined)
@@ -82,6 +85,7 @@ interface Aba { id: string; nome: string; tela: (param: string) => ReactNode; so
 function Casca() {
   const d = useDados()
   const { aba, param } = useRota()
+  const pendentes = useInboxPendentes()
   const todas: Aba[] = [
     { id: 'painel', nome: 'Painel do ano', tela: () => <Painel /> },
     { id: 'linha', nome: 'Linha do tempo', tela: () => <LinhaDoTempo /> },
@@ -89,7 +93,10 @@ function Casca() {
     { id: 'lista', nome: 'Lista', tela: () => <Lista /> },
     { id: 'projetos', nome: 'Projetos', tela: (p) => <Projetos param={p} /> },
     { id: 'semana', nome: 'Minha semana', tela: () => <MinhaSemana /> },
+    { id: 'inbox', nome: 'Inbox de reuniões', tela: () => <Inbox />, contador: pendentes },
     { id: 'templates', nome: 'Templates', tela: () => <Templates /> },
+    { id: 'areas', nome: 'Áreas e pessoas', tela: () => <AreasPessoas /> },
+    { id: 'lembretes', nome: 'Lembretes', tela: () => <Lembretes /> },
   ]
   const abas = todas.filter((a) => !a.so || d.eGestor)
   // #/acao/<id>: link dos avisos no Slack. Abre o cartão por cima do Quadro.
