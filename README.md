@@ -24,9 +24,11 @@ As decisões de produto estão em [DECISOES.md](DECISOES.md).
 
 Na ordem:
 
-1. **Migrations**: aplique os arquivos de `supabase/migrations` no projeto do comercial (pela CLI,
-   `supabase db push`, ou colando no SQL Editor na ordem dos nomes). Elas não mexem nas tabelas do comercial,
-   só acrescentam o perfil `planejamento`.
+1. **Migrations**: rode os arquivos de `supabase/migrations` no SQL Editor do projeto do comercial, na ordem dos
+   nomes, o primeiro sozinho (um valor novo de enum só pode ser usado depois de gravado). **Não use `supabase db push`
+   a partir deste repositório**: o histórico de migrations do projeto é do comercial, e registrar as do PMO ali quebra
+   o `db push` de lá. Aplicadas em produção em 22/12/2026. Elas não mexem nas tabelas do comercial, só acrescentam o
+   perfil `planejamento`.
 2. **API**: em *Project Settings → Data API → Exposed schemas*, acrescente `pmo`.
 3. **Login**: em *Authentication → URL Configuration*, acrescente o endereço do app novo em *Redirect URLs*
    (por exemplo `https://planejamento.<domínio>/**`).
