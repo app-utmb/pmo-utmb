@@ -8,7 +8,7 @@ interface Pessoa { id: string; apelido: string; email: string | null; slack_user
 interface Pendente { regra: string; acao_id: string | null; item_id: string | null; pessoa_id: string | null; destino: string; mencionar: string[]; titulo: string; texto: string; link: string }
 interface Saida { regra: string; para: string; texto: string; resultado: string }
 
-const APP = (Deno.env.get('PMO_APP_URL') ?? '').replace(/\/$/, '')
+const APP = (Deno.env.get('PMO_APP_URL') ?? 'https://pmo-utmb.vercel.app').replace(/\/$/, '')
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })

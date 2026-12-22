@@ -29,7 +29,10 @@ Na ordem:
    a partir deste repositório**: o histórico de migrations do projeto é do comercial, e registrar as do PMO ali quebra
    o `db push` de lá. Aplicadas em produção em 22/12/2026. Elas não mexem nas tabelas do comercial, só acrescentam o
    perfil `planejamento`.
-2. **API**: em *Project Settings → Data API → Exposed schemas*, acrescente `pmo`.
+2. **API**: o schema `pmo` foi exposto por SQL em 22/12/2026
+   (`alter role authenticator set pgrst.db_schemas = 'public, graphql_public, pmo'; notify pgrst, 'reload config';`).
+   Enquanto esse ajuste existir, ele vale no lugar do painel: para mudar os schemas em *Data API → Exposed schemas*,
+   rode antes `alter role authenticator reset pgrst.db_schemas; notify pgrst, 'reload config';`.
 3. **Login**: em *Authentication → URL Configuration*, acrescente o endereço do app novo em *Redirect URLs*
    (por exemplo `https://planejamento.<domínio>/**`).
 4. **Vercel**: crie um projeto a partir deste repositório (framework Vite) com as variáveis
@@ -39,7 +42,7 @@ Na ordem:
    Segredos (os dois primeiros já existem no projeto por causa do comercial):
    - `SLACK_BOT_TOKEN` — o mesmo bot do comercial.
    - `ANTHROPIC_API_KEY` — a mesma chave da leitura de reuniões do comercial.
-   - `PMO_APP_URL` — endereço do app (vai nos links dos avisos). Novo.
+   - `PMO_APP_URL` — opcional: endereço do app nos links dos avisos, se deixar de ser `https://pmo-utmb.vercel.app`.
    - `ANTHROPIC_MODEL` — opcional, para trocar o modelo do inbox.
 6. **Agendamentos**: a última migration cria os dois agendamentos no `pg_cron`, usando `app.chamar_funcao` como
    o comercial. Se as funções ainda não estiverem publicadas quando a migration rodar, os primeiros disparos falham
