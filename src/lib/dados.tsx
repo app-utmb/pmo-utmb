@@ -42,8 +42,8 @@ export function ProvedorDados({ entrada, children }: { entrada: Entrada; childre
   const [pessoas, setPessoas] = useState<Pessoa[]>([])
   const [areas, setAreas] = useState<Area[]>([])
   const [projetos, setProjetos] = useState<Projeto[]>([])
-  const [marcos, setMarcos] = useState<Marco[]>([])
-  const [acoes, setAcoes] = useState<Acao[]>([])
+  const [marcosTodos, setMarcos] = useState<Marco[]>([])
+  const [acoesTodas, setAcoes] = useState<Acao[]>([])
   const [dependencias, setDependencias] = useState<Dependencia[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
@@ -98,6 +98,10 @@ export function ProvedorDados({ entrada, children }: { entrada: Entrada; childre
     const projeto = porId(projetos)
     const area = porId(areas)
     const eGestor = eu.papel === 'gestor'
+    // Projeto cancelado leva junto as ações e os marcos: ficam guardados no banco e voltam se ele for reativado.
+    const cancelados = new Set(projetos.filter((x) => x.status === 'cancelado').map((x) => x.id))
+    const acoes = acoesTodas.filter((a) => !cancelados.has(a.projeto_id))
+    const marcos = marcosTodos.filter((m) => !cancelados.has(m.projeto_id))
     const areaFin = areas.find((x) => x.nome === 'Financeiro')?.id
     const eDono = (projetoId: string) => projeto(projetoId)?.dono_id === eu.id
     const podeEditarAcao = (a: Acao) =>
@@ -119,7 +123,7 @@ export function ProvedorDados({ entrada, children }: { entrada: Entrada; childre
       podeCriarAcao: (projetoId, areaId) => eGestor || participa(projetoId) || (eu.papel === 'financeiro' && areaId === areaFin),
       podeEditarProjeto: (p) => eGestor || p.dono_id === eu.id,
     }
-  }, [eu, entrada.ve_comercial, pessoas, areas, projetos, marcos, acoes, dependencias, carregando, erro, recarregar, avisar, aviso])
+  }, [eu, entrada.ve_comercial, pessoas, areas, projetos, marcosTodos, acoesTodas, dependencias, carregando, erro, recarregar, avisar, aviso])
 
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

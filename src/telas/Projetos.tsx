@@ -15,10 +15,22 @@ const MODELOS: Record<Modelo, string> = {
 }
 
 export function Projetos({ param }: { param: string }) {
-  const { projetos, eGestor } = useDados()
+  const d = useDados()
+  const { projetos, eGestor } = d
   const [novo, setNovo] = useState(false)
+  const [verCancelados, setVerCancelados] = useState(false)
   const ordenados = [...projetos].filter((p) => p.status !== 'cancelado').sort((a, b) => (a.inicio ?? '9').localeCompare(b.inicio ?? '9'))
-  const atual = projetos.find((p) => p.codigo === param || p.id === param) ?? ordenados[0]
+  const cancelados = projetos.filter((p) => p.status === 'cancelado')
+  const atual = ordenados.find((p) => p.codigo === param || p.id === param) ?? ordenados[0]
+
+  const reativar = async (p: Projeto) => {
+    try {
+      ok(await supabase.from('projetos').update({ status: 'proposta' }).eq('id', p.id).select('id'))
+      await d.recarregar()
+      d.avisar(`${p.nome} voltou como proposta, com as ações e os marcos.`)
+      ir('projetos', p.codigo ?? p.id)
+    } catch (e) { d.avisar((e as Error).message, 'erro') }
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -29,7 +41,18 @@ export function Projetos({ param }: { param: string }) {
           </button>
         ))}
         {eGestor && <button className="btn" onClick={() => setNovo(true)}>+ Novo projeto</button>}
+        {cancelados.length > 0 && <button className="lnk" style={{ fontSize: 13, color: '#5B616B', marginLeft: 6 }} aria-expanded={verCancelados} onClick={() => setVerCancelados(!verCancelados)}>{verCancelados ? 'Esconder cancelados' : `Cancelados (${cancelados.length})`}</button>}
       </div>
+      {verCancelados && cancelados.length > 0 && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {cancelados.map((p) => (
+            <div key={p.id} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span>{p.nome} <span className="sub">· {p.quando_texto ?? periodo(p.inicio, p.fim)}</span></span>
+              {d.podeEditarProjeto(p) && <button className="btn" onClick={() => reativar(p)}>Reativar</button>}
+            </div>
+          ))}
+        </div>
+      )}
       {atual ? <DetalheProjeto key={atual.id} p={atual} /> : <div className="card vazio">Nenhum projeto ainda.</div>}
       {novo && <EditarProjeto fechar={() => setNovo(false)} />}
     </div>
@@ -409,13 +432,15 @@ function EditarProjeto({ p, fechar }: { p?: Projeto; fechar: () => void }) {
         ir('projetos', r.data.codigo ?? r.data.id)
       }
       await d.recarregar()
-      d.avisar('Projeto salvo.')
+      const cancelou = f.status === 'cancelado'
+      d.avisar(cancelou ? 'Projeto cancelado.' : 'Projeto salvo.')
       fechar()
+      if (cancelou) ir('projetos')
     } catch (e) { d.avisar((e as Error).message, 'erro') }
   }
   const cancelarProjeto = async () => {
-    if (!p || !window.confirm(`Cancelar o projeto ${p.nome}? Ele sai do painel e da linha do tempo.`)) return
-    try { ok(await supabase.from('projetos').update({ status: 'cancelado' }).eq('id', p.id).select('id')); await d.recarregar(); fechar(); ir('projetos') } catch (e) { d.avisar((e as Error).message, 'erro') }
+    if (!p || !window.confirm(`Cancelar o projeto ${p.nome}? Ele sai de todas as telas, junto com as ações e os marcos, e os lembretes param. Dá para reativar depois em Cancelados.`)) return
+    try { ok(await supabase.from('projetos').update({ status: 'cancelado' }).eq('id', p.id).select('id')); await d.recarregar(); d.avisar('Projeto cancelado.'); fechar(); ir('projetos') } catch (e) { d.avisar((e as Error).message, 'erro') }
   }
 
   return (

@@ -193,4 +193,20 @@ do $$ begin
 end $$;
 reset role;
 
+-- Projeto cancelado: some de Minha semana e dos lembretes
+select set_config('request.jwt.claim.sub', '', false);
+do $$
+declare pj uuid := (select id from pmo.projetos where codigo = 'pty'); fe uuid := (select id from pmo.pessoas where apelido = 'Fernanda'); a uuid; m uuid;
+begin
+  insert into pmo.acoes (projeto_id, titulo, responsavel_id, prazo, travada) values (pj, 'Ação do cancelado', fe, app.hoje(), true) returning id into a;
+  insert into pmo.marcos (projeto_id, nome, data, critico) values (pj, 'Marco do cancelado', app.hoje() + 7, true) returning id into m;
+  assert exists (select 1 from pmo.minha_semana(fe) where id = a), 'aparece antes de cancelar';
+  assert exists (select 1 from pmo.lembretes_pendentes() where item_id = m), 'marco avisa antes de cancelar';
+  update pmo.projetos set status = 'cancelado' where id = pj;
+  assert not exists (select 1 from pmo.minha_semana(fe) where id = a), 'cancelado sai de Minha semana';
+  assert not exists (select 1 from pmo.lembretes_pendentes() where item_id in (a, m)), 'cancelado não gera aviso';
+  update pmo.projetos set status = 'confirmado' where id = pj;
+  delete from pmo.acoes where id = a; delete from pmo.marcos where id = m;
+end $$;
+
 select 'testes ok';
