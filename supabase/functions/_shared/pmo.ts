@@ -64,9 +64,13 @@ async function slackGet(metodo: string, params: Record<string, string>) {
 }
 
 let canais: Map<string, string> | null = null
+let canaisLidosEm = 0
 /** Id do canal pelo nome (sem #). O bot precisa estar no canal para postar. */
 export async function idDoCanal(nome: string): Promise<string | null> {
-  if (!canais) {
+  const canal = nome.replace(/^#/, '')
+  // Canal que não está na lista: lê de novo (o bot pode ter sido convidado depois), no máximo a cada 30 segundos.
+  if (!canais || (!canais.has(canal) && Date.now() - canaisLidosEm > 30_000)) {
+    canaisLidosEm = Date.now()
     canais = new Map()
     let cursor = ''
     do {
@@ -75,7 +79,7 @@ export async function idDoCanal(nome: string): Promise<string | null> {
       cursor = d.response_metadata?.next_cursor ?? ''
     } while (cursor)
   }
-  return canais.get(nome.replace(/^#/, '')) ?? null
+  return canais.get(canal) ?? null
 }
 
 /** Usuário do Slack da pessoa: usa o salvo ou procura pelo e-mail e salva. */
