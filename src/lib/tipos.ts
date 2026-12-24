@@ -33,6 +33,12 @@ export interface Acao {
   valor_real: number | null; origem: 'manual' | 'template' | 'reuniao' | 'slack'; concluida_em: string | null
   ordem: number; criado_em: string; template_item_id: string | null
 }
+export type CategoriaItem = 'camisetas' | 'trofeus' | 'kit' | 'brindes' | 'alimentacao' | 'ativacoes' | 'estrutura' | 'percurso' | 'comunicacao' | 'outros'
+export type SituacaoItem = 'definido' | 'a_definir' | 'nao_tera'
+export interface ItemEvento {
+  id: string; projeto_id: string; categoria: CategoriaItem; nome: string; quantidade: number | null; situacao: SituacaoItem
+  responsavel_id: string | null; observacao: string | null; acao_id: string | null; ordem: number
+}
 export interface Dependencia { acao_id: string; depende_de_id: string }
 
 export interface Entrada {

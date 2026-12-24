@@ -4,7 +4,7 @@
 
 -- Carga
 do $$ begin
-  assert (select count(*) from pmo.projetos) = 12, 'projetos';
+  assert (select count(*) from pmo.projetos) = 13, 'projetos';
   assert (select count(*) from pmo.areas) = 7, 'áreas';
   assert (select count(*) from pmo.pessoas where papel is not null) = 5, 'pessoas com login';
   assert (select count(*) from pmo.pessoas where profile_id is not null) = 3, 'perfis ligados (Phi, Rafa, Ana)';
@@ -208,5 +208,51 @@ begin
   update pmo.projetos set status = 'confirmado' where id = pj;
   delete from pmo.acoes where id = a; delete from pmo.marcos where id = m;
 end $$;
+
+-- Itens do evento: carga, permissão e virar ação
+do $$
+begin
+  assert (select count(*) from pmo.itens_evento) = 83, format('83 itens da planilha, veio %s', (select count(*) from pmo.itens_evento));
+  assert (select quantidade from pmo.itens_evento i join pmo.projetos p on p.id = i.projeto_id where p.codigo = 'top' and i.nome = 'Camiseta de staff') = 30, 'staff de Ouro Preto';
+  assert (select nome from pmo.projetos where codigo = 'exp') = 'Training Camp Voturuna', 'Voturuna renomeado';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '26b7014d-b4a2-4dcd-94eb-90cdfc87f421', false); -- Ana: não participa do Training Camp Paraty
+do $$
+declare n int; pj uuid := (select id from pmo.projetos where codigo = 'tcp');
+begin
+  assert (select count(*) from pmo.itens_evento where projeto_id = pj) = 17, 'Ana lê os itens';
+  update pmo.itens_evento set situacao = 'definido' where projeto_id = pj;
+  get diagnostics n = row_count;
+  assert n = 0, 'Ana não muda item de projeto de que não participa';
+  begin
+    insert into pmo.itens_evento (projeto_id, categoria, nome) values (pj, 'outros', 'x');
+    assert false, 'Ana incluiu item';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform pmo.item_vira_acao((select id from pmo.itens_evento where projeto_id = pj and nome = 'Troféu'));
+    assert false, 'Ana criou ação pelo item';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000aa', false); -- desconhecido
+do $$ begin assert (select count(*) from pmo.itens_evento) = 0, 'sem acesso não vê itens'; end $$;
+select set_config('request.jwt.claim.sub', '2be6e129-8bef-4e16-80c9-06f356374143', false); -- Phi
+do $$
+declare pj uuid := (select id from pmo.projetos where codigo = 'top'); a uuid;
+begin
+  a := pmo.item_vira_acao((select id from pmo.itens_evento where projeto_id = pj and nome = 'Troféu'));
+  assert (select titulo = 'Definir: Troféu' and status = 'backlog' and prioridade = 3 and prazo is null from pmo.acoes where id = a), 'item a definir vira ação';
+  assert a = pmo.item_vira_acao((select id from pmo.itens_evento where projeto_id = pj and nome = 'Troféu')), 'não duplica';
+  begin
+    perform pmo.item_vira_acao((select id from pmo.itens_evento where projeto_id = pj and nome = 'Sacochila'));
+    assert false, 'virou ação sem ter o item';
+  exception when raise_exception then null;
+  end;
+  delete from pmo.acoes where id = a;
+  assert (select acao_id is null from pmo.itens_evento where projeto_id = pj and nome = 'Troféu'), 'apagar a ação solta o item';
+end $$;
+reset role;
 
 select 'testes ok';

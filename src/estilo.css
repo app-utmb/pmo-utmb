@@ -82,11 +82,15 @@ table.tab-lista { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.tab-lista th { text-align: left; font: 600 12px Inter, sans-serif; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px; border-bottom: 1px solid var(--linha); }
 table.tab-lista td { padding: 8px; border-top: 1px solid var(--linha2); vertical-align: middle; }
 
+.itens { columns: 2; column-gap: 32px; }
+.itens section { break-inside: avoid; padding-top: 18px; }
+
 @media (max-width: 1100px) { .grade-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cal { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
   .pagina { padding: 20px 14px 40px; }
   .grade-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grade2, .grade3 { grid-template-columns: 1fr; }
+  .itens { columns: 1; }
   .kanban { grid-template-columns: repeat(4, 260px); }
 }

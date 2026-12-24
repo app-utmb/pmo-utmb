@@ -5,6 +5,7 @@ import { Gantt, type LinhaGantt } from '../Gantt'
 import { STATUS_PROJETO, TIPO } from '../lib/cores'
 import { aberta, situacao, SITU, useDados } from '../lib/dados'
 import { curta, dias, hoje, periodo, relativo, segunda, somar } from '../lib/datas'
+import { ItensEvento } from './ItensEvento'
 import { ir } from '../lib/rota'
 import { ok, supabase } from '../lib/supabase'
 import type { Acao, Modelo, Projeto, StatusProjeto, TipoItem } from '../lib/tipos'
@@ -163,6 +164,8 @@ function DetalheProjeto({ p }: { p: Projeto }) {
         </div>
         {linhas.length ? <Gantt de={de} ate={ate} linhas={linhas} largura={280} /> : <div className="vazio">Sem ações com prazo ainda.</div>}
       </div>
+
+      <ItensEvento p={p} abrirAcao={setAberto} />
 
       <div className="flex">
         <div className="card" style={{ flex: '999 1 560px' }}>

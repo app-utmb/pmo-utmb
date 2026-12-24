@@ -27,7 +27,7 @@ Na ordem:
 1. **Migrations**: rode os arquivos de `supabase/migrations` no SQL Editor do projeto do comercial, na ordem dos
    nomes, o primeiro sozinho (um valor novo de enum só pode ser usado depois de gravado). **Não use `supabase db push`
    a partir deste repositório**: o histórico de migrations do projeto é do comercial, e registrar as do PMO ali quebra
-   o `db push` de lá. Aplicadas em produção em 22/12/2026. Elas não mexem nas tabelas do comercial, só acrescentam o
+   o `db push` de lá. Todas já estão em produção (as duas últimas desde 24/12/2026). Elas não mexem nas tabelas do comercial, só acrescentam o
    perfil `planejamento`.
 2. **API**: o schema `pmo` foi exposto por SQL em 22/12/2026
    (`alter role authenticator set pgrst.db_schemas = 'public, graphql_public, pmo'; notify pgrst, 'reload config';`).
@@ -44,7 +44,7 @@ Na ordem:
    - `ANTHROPIC_API_KEY` — a mesma chave da leitura de reuniões do comercial.
    - `PMO_APP_URL` — opcional: endereço do app nos links dos avisos, se deixar de ser `https://pmo-utmb.vercel.app`.
    - `ANTHROPIC_MODEL` — opcional, para trocar o modelo do inbox.
-6. **Agendamentos**: a última migration cria os dois agendamentos no `pg_cron`, usando `app.chamar_funcao` como
+6. **Agendamentos**: a migration `20261229120500_pmo_agendamentos.sql` cria os dois agendamentos no `pg_cron`, usando `app.chamar_funcao` como
    o comercial. Se as funções ainda não estiverem publicadas quando a migration rodar, os primeiros disparos falham
    sem efeito.
 7. **Slack**: crie `#planejamento-2027` e os canais dos projetos, e convide o bot em todos

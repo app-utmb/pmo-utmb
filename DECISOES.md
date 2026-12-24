@@ -23,6 +23,7 @@ Status: decisões fechadas. **Etapa 1 ainda não liberada.**
 - **Prioridade**: campo à parte, P1 a P3. Ação nova nasce no Backlog com P3.
 - **Em aprovação → Concluído**: o próprio responsável conclui (Em aprovação é sinal visual).
 - **Tipos**: cada projeto/item tem `tipo` (Evento, Viagem, Entrega, Meta) para cor e filtro do calendário **e** um `modelo` de template (Prova própria, Evento teste, Ativação/institucional, Viagem a prova UTMB, Reconhecimento, Lançamento de comunicação) que define o checklist.
+- **Itens do evento** (24/12/2026): em cada projeto de evento, a lista do que ele terá (camisetas, troféus, brindes, alimentação, estrutura, comunicação visual), com quantidade, responsável e situação (definido, a definir, não terá). Um item vira ação com um clique.
 - **Aba Projetos**: escolher o projeto e ver as ações semana a semana (atrasadas, da semana, no prazo), Gantt do projeto, ações por área, marcos e canal do Slack.
 - **Cards**: comentários (com menções) e anexos (Supabase Storage).
 - **Rebranding e 5 anos**: projeto com o evento de 5 anos da UTMB no Brasil em Paraty, no fim de janeiro.
